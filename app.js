@@ -420,6 +420,18 @@ window.CONTRACTS = `;
       </div>`;
   }
 
+  /**
+   * 备注：保留用户在编辑框里敲的换行，超长再截断。
+   * 顺序必须是「先转义、再注入 <br>」—— 反过来的话，注入的 <br> 会被 esc 转义成 &lt;br&gt;。
+   */
+  function noteHtml(notes) {
+    if (!notes) return '';
+    const cap = 120;
+    const text = notes.length > cap ? notes.slice(0, cap) + '…' : notes;
+    const html = esc(text).replace(/\r\n?/g, '\n').replace(/\n/g, '<br>');
+    return `<div class="ct-note">📝 ${html}</div>`;
+  }
+
   /** 合同的续约记录摘要 —— 没有记录就返回空串 */
   function renewalNote(c) {
     const rn = Array.isArray(c.renewals) ? c.renewals : [];
@@ -494,7 +506,7 @@ window.CONTRACTS = `;
             ${c.category ? `<span class="ct-tag">${esc(c.category)}</span>` : ''}
             ${esc(c.counterparty || '')}
           </div>
-          ${c.notes ? `<div class="ct-note">📝 ${esc(c.notes.length > 42 ? c.notes.slice(0, 42) + '…' : c.notes)}</div>` : ''}
+          ${noteHtml(c.notes)}
         </td>
         <td data-label="到期日">
           <div class="date-cell">${esc(c.endDate || '—')}</div>

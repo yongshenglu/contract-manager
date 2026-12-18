@@ -494,6 +494,33 @@ async function boot(opts) {
     eq(rows[rows.length - 1].querySelector('.ct-title').textContent, '已过期合同', '它顺延后天数最多，排在最后');
   }
 
+  /* ─────────── F3. 备注换行 ─────────── */
+  console.log('\n■ 备注换行在列表里保留');
+  {
+    $('#tableBody tr[data-id="c-006"]').click();
+    await tick(30);
+    $('#contractForm [name="notes"]').value = '联系人：张三\n电话：13800000000\n下单方式：官方下单';
+    $('#btnSaveContract').click();
+    await tick(150);
+
+    const cell = $('#tableBody tr[data-id="c-006"] td.c-title .ct-note');
+    ok(cell, '列表里渲染出了备注');
+    ok(cell.innerHTML.includes('<br>'), '换行被转成了 <br>');
+    eq(cell.querySelectorAll('br').length, 2, '3 行 → 2 个 <br>');
+    ok(cell.textContent.includes('联系人：张三'), '第一行在');
+    ok(cell.textContent.includes('下单方式：官方下单'), '最后一行也在，没被截断');
+
+    // 超长备注仍然要截断，否则表格会被撑爆
+    $('#tableBody tr[data-id="c-006"]').click();
+    await tick(30);
+    $('#contractForm [name="notes"]').value = '长'.repeat(200);
+    $('#btnSaveContract').click();
+    await tick(150);
+    const cell2 = $('#tableBody tr[data-id="c-006"] td.c-title .ct-note');
+    ok(cell2.textContent.includes('…'), '超过 120 字截断并加省略号');
+    ok(cell2.textContent.length < 130, '截断后长度受控');
+  }
+
   /* ─────────── G. 设置面板 ─────────── */
   console.log('\n■ 设置面板');
   {
