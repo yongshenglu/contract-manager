@@ -497,7 +497,7 @@ window.CONTRACTS = `;
           ${c.notes ? `<div class="ct-note">📝 ${esc(c.notes.length > 42 ? c.notes.slice(0, 42) + '…' : c.notes)}</div>` : ''}
         </td>
         <td data-label="到期日">
-          <div class="date-cell">${esc(c.endDate || '—')}${c.endDate ? `<span class="wd">${L.weekdayCN(c.endDate)}</span>` : ''}</div>
+          <div class="date-cell">${esc(c.endDate || '—')}</div>
           ${c.autoRenew ? '<div class="ct-note">自动续签</div>' : ''}
           ${renewalNote(c)}
         </td>
@@ -510,7 +510,7 @@ window.CONTRACTS = `;
         <td data-label="风险"><span class="risk ${risk.key}">${risk.label}</span></td>
         <td class="c-num" data-label="金额"><span class="amount">${c.amount ? L.formatMoney(c.amount, c.currency) : '—'}</span></td>
         <td class="c-pay" data-label="分期">${payCell(c, s)}</td>
-        <td data-label="负责人">${esc(c.owner || '—')}</td>
+        <td class="c-owner" data-label="负责人">${esc(c.owner || '—')}</td>
         <td class="c-act" data-label="">
           <button class="icon-btn row-menu" data-edit="${esc(c.id)}" title="编辑" aria-label="编辑">✎</button>
         </td>

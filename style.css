@@ -242,7 +242,8 @@ code { font-family: var(--mono); font-size: .92em; }
 }
 .days-sub { font-size: 11.5px; color: var(--muted); }
 .date-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.date-cell .wd { color: var(--muted); font-size: 12px; margin-left: 4px; }
+/* 负责人：三个字的名字不能被挤成两行 */
+.c-owner { white-space: nowrap; }
 
 .risk {
   display: inline-flex; align-items: center; gap: 5px;
