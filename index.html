@@ -157,6 +157,12 @@
             <span class="hint" id="endDateHint"></span>
           </label>
 
+          <!-- 完成续约：勾选即把到期日期推后一年，再取消可还原 -->
+          <label class="check span2" id="renewRow" hidden>
+            <input type="checkbox" name="doRenew">
+            <span>✅ 完成续约 —— 勾选后到期日期自动 <b>+1 年</b>（取消勾选可还原）</span>
+          </label>
+
           <label class="field">
             <span class="lbl">合同金额</span>
             <input type="number" name="amount" min="0" step="0.01" placeholder="0.00">

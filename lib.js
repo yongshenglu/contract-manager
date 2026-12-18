@@ -75,6 +75,24 @@
     return fromDayNumber(d + n);
   }
 
+  /**
+   * 日期加 n 年。同月同日，但 2/29 在目标年不是闰年时落到 2/28。
+   * 例：2026-02-29 + 1 年 → 2027-02-28（2027 非闰年）
+   *     2024-02-29 + 4 年 → 2028-02-29（2028 是闰年）
+   */
+  function addYears(dateStr, n) {
+    var num = toDayNumber(dateStr);
+    if (num === null) return null;
+    var dt = new Date(num * 86400000);
+    var y = dt.getUTCFullYear() + n;
+    var mo = dt.getUTCMonth();          // 0-based
+    var day = dt.getUTCDate();
+    // 目标月的天数：取下个月第 0 天，即本月最后一天
+    var lastDay = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+    if (day > lastDay) day = lastDay;
+    return fromDayNumber(Math.floor(Date.UTC(y, mo, day) / 86400000));
+  }
+
   function weekdayCN(dateStr) {
     var n = toDayNumber(dateStr);
     if (n === null) return '';
@@ -375,6 +393,7 @@
     localToday: localToday,
     remainingDays: remainingDays,
     addDays: addDays,
+    addYears: addYears,
     weekdayCN: weekdayCN,
     riskOf: riskOf,
     remainingLabel: remainingLabel,

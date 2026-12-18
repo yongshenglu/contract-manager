@@ -52,6 +52,7 @@ window.CONTRACTS = `;
     filters: { q: '', risk: '', category: '', sort: 'days-asc' },
     editingId: null,
     paymentsDraft: [],
+    renewFrom: null,           // 勾选「完成续约」前的到期日，取消勾选时用来还原
     loaded: null,           // 已成功读取的数据仓库标识 owner/repo@branch，保存前必查
     mode: 'none',           // none | ok | warn | err
     modeText: '未连接数据仓库'
@@ -394,7 +395,13 @@ window.CONTRACTS = `;
       const db = b.s.days === null ? Infinity : b.s.days;
       return (da - db) * dir;
     });
-    return list;
+
+    // 已过期的统一收纳到列表下方：先按所选顺序排好，再把过期的挪到末尾。
+    // 这样临期/正常的永远在上面，过期的集中在一起，不用在列表里来回找。
+    const live = [];
+    const dead = [];
+    list.forEach((it) => (it.s.risk.key === 'expired' ? dead : live).push(it));
+    return live.concat(dead);
   }
 
   function payCell(c, s) {
@@ -447,12 +454,19 @@ window.CONTRACTS = `;
       }
     }
 
-    body.innerHTML = list.map(({ c, s }) => {
+    // 过期的已在 filtered() 里沉到底部，这里补一条分组标题把它们圈出来
+    const firstExpired = list.findIndex(({ s }) => s.risk.key === 'expired');
+    const expiredCount = firstExpired < 0 ? 0 : list.length - firstExpired;
+
+    body.innerHTML = list.map(({ c, s }, i) => {
+      const groupHead = (i === firstExpired && firstExpired > 0)
+        ? `<tr class="group-row"><td colspan="8">🗂 已过期 · ${expiredCount} 份 —— 要续签就点开编辑，勾选「完成续约」</td></tr>`
+        : '';
       const risk = s.risk;
       const daysTxt = s.days === null ? '—' : (s.days < 0 ? String(-s.days) : String(s.days));
       const daysUnit = s.days === null ? '' : (s.days < 0 ? '天前' : (s.days === 0 ? '今天' : '天'));
       const daysSub = s.days === null ? '未设到期日' : (s.days < 0 ? '已过期' : (s.days === 0 ? '到期' : '剩余'));
-      return `
+      return groupHead + `
       <tr data-id="${esc(c.id)}" title="点击编辑">
         <td class="c-title" data-label="合同">
           <div class="ct-title">${esc(c.title || '(未命名)')}</div>
@@ -581,6 +595,8 @@ window.CONTRACTS = `;
 
     $('#contractModalTitle').textContent = c ? '编辑合同' : '新增合同';
     $('#btnDeleteContract').hidden = !c;
+    state.renewFrom = null;    // f.reset() 已把勾选框清掉，这里同步清掉还原用的基准日
+    $('#renewRow').hidden = !c; // 新增合同没有「续约」可言
     renderPayments();
     updateEndDateHint();
     openModal('contractBackdrop');
@@ -646,6 +662,39 @@ window.CONTRACTS = `;
     const risk = L.riskOf(d);
     hint.textContent = `${L.remainingLabel(d)} · ${risk.label}`;
     hint.className = 'hint ' + (risk.key === 'expired' || risk.key === 'd30' ? 'warn' : 'ok');
+  }
+
+  /**
+   * 「完成续约」勾选框：勾上 → 到期日推后一年；取消 → 还原成勾选前的日期。
+   * 只动到期日，不动开始日与分期计划（续签后的新付款由用户自行添加）。
+   */
+  function onRenewToggle() {
+    const box = fld($('#contractForm'), 'doRenew');
+    const dateEl = fld($('#contractForm'), 'endDate');
+    if (!box || !dateEl) return;
+
+    if (box.checked) {
+      if (!dateEl.value) {
+        box.checked = false;
+        toast('请先填写到期日期，再勾选完成续约', 'err');
+        return;
+      }
+      const next = L.addYears(dateEl.value, 1);
+      if (!next) {
+        box.checked = false;
+        toast('到期日期无效，无法顺延', 'err');
+        return;
+      }
+      state.renewFrom = dateEl.value;
+      dateEl.value = next;
+      toast(`到期日期已顺延至 ${next}`, 'ok');
+    } else if (state.renewFrom) {
+      // 勾选后又手动改过日期的情况不覆盖，避免吃掉用户自己的修改
+      if (dateEl.value === L.addYears(state.renewFrom, 1)) dateEl.value = state.renewFrom;
+      state.renewFrom = null;
+    }
+    // 触发 change，让下方的到期日提示跟着刷新
+    dateEl.dispatchEvent(new Event('change'));
   }
 
   function nextId() {
@@ -870,6 +919,7 @@ window.CONTRACTS = `;
     $('#btnSaveContract').addEventListener('click', saveContract);
     $('#btnDeleteContract').addEventListener('click', deleteContract);
     fld($('#contractForm'), 'endDate').addEventListener('change', updateEndDateHint);
+    fld($('#contractForm'), 'doRenew').addEventListener('change', onRenewToggle);
     $('#contractForm').addEventListener('submit', (e) => { e.preventDefault(); saveContract(); });
 
     $('#btnAddPayment').addEventListener('click', () => {

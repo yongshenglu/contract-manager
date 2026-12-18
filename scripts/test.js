@@ -36,6 +36,17 @@ eq(lib.remainingDays('2026-11-10', '2026-11-24'), -14, '过期天数 -14');
 eq(lib.remainingDays('2026-11-24', '2026-11-24'), 0, '当天 = 0');
 eq(lib.remainingDays('2024-03-01', '2024-02-29'), 1, '闰日跨月正确');
 
+section('顺延一年 addYears');
+eq(lib.addYears('2026-11-30', 1), '2027-11-30', '普通日期 +1 年');
+eq(lib.addYears('2026-12-31', 1), '2027-12-31', '年末 +1 年不跨错');
+eq(lib.addYears('2027-01-31', 1), '2028-01-31', '1/31 +1 年');
+eq(lib.addYears('2024-02-29', 1), '2025-02-28', '闰日 +1 年落到非闰年 2/28');
+eq(lib.addYears('2024-02-29', 4), '2028-02-29', '闰日 +4 年仍是闰日');
+eq(lib.addYears('2026-06-15', 3), '2029-06-15', '+3 年');
+eq(lib.addYears('2026-06-15', 0), '2026-06-15', '+0 年原样返回');
+eq(lib.addYears('bad-date', 1), null, '非法日期返回 null');
+eq(lib.addYears('', 1), null, '空日期返回 null');
+
 section('风险分级');
 eq(lib.riskOf(-1).key, 'expired', 'd=-1 → 已过期');
 eq(lib.riskOf(-100).key, 'expired', 'd=-100 → 已过期');

@@ -176,6 +176,9 @@ async function boot(opts) {
   const today = lib.localToday();
   const fixture = buildFixture(today);
   const EXPECT_ROWS = fixture.contracts.length;
+  // 过期合同会沉底并多出一行分组标题，所以表格行数 = 合同数 + (有过期 ? 1 : 0)
+  const EXPIRED_ROWS = fixture.contracts.filter((c) => lib.remainingDays(c.endDate, today) < 0).length;
+  const TABLE_ROWS = EXPECT_ROWS + (EXPIRED_ROWS > 0 ? 1 : 0);
 
   /* ─────────── A. 首次访问，未配 Token ─────────── */
   console.log('\n■ 公开页面首次访问（没有 Token）');
@@ -207,7 +210,7 @@ async function boot(opts) {
   {
     eq($('#modeText').textContent, '已连接数据仓库', '模式徽章显示已连接');
     eq($('#modeBadge').className, 'mode-badge ok', '徽章 class 正确');
-    eq($$('#tableBody tr').length, EXPECT_ROWS, `渲染 ${EXPECT_ROWS} 行合同`);
+    eq($$('#tableBody tr').length, TABLE_ROWS, `渲染 ${EXPECT_ROWS} 份合同 + ${TABLE_ROWS - EXPECT_ROWS} 行过期分组标题`);
     eq($('#emptyState').hidden, true, '非空状态');
     eq($('#todayLine').textContent.startsWith(today), true, '顶栏日期正确');
 
@@ -220,10 +223,20 @@ async function boot(opts) {
     eq(stats['90 天内'], '2', '90 天内 = 2');
     eq(stats['正常'], '1', '正常 = 1');
 
-    // 风险徽章与排序：最紧急的排第一
-    ok($('#tableBody tr .risk.expired'), '首行是已过期');
-    const first = $('#tableBody tr .ct-title').textContent;
-    eq(first, '已过期合同', '按剩余天数升序，最紧急排第一');
+    // 风险徽章与排序：临期的排前面，过期的统一沉到底部
+    const rows = $$('#tableBody tr');
+    ok(!rows[0].classList.contains('group-row'), '首行不是分组标题');
+    eq(rows[0].querySelector('.ct-title').textContent, '七天内到期', '最紧急的临期合同排第一');
+    ok(!rows[0].querySelector('.risk.expired'), '首行不是已过期');
+    eq(rows[rows.length - 1].querySelector('.ct-title').textContent, '已过期合同', '过期合同沉到列表最下方');
+    ok(rows[rows.length - 1].querySelector('.risk.expired'), '最后一行是已过期');
+
+    // 过期分组标题
+    const head = $('#tableBody tr.group-row');
+    ok(head, '有过期分组标题行');
+    eq(head.querySelector('td').colSpan, 8, '分组标题横跨全部 8 列');
+    ok(head.textContent.includes('已过期'), '分组标题写着「已过期」');
+    ok(head.dataset.id === undefined, '分组标题行不带 data-id，点击不会打开编辑');
 
     // 筛选
     $('#riskFilter').value = 'normal';
@@ -238,7 +251,7 @@ async function boot(opts) {
     eq($$('#tableBody tr').length, 1, '搜索「六十天」命中 1 条');
     $('#searchInput').value = '';
     $('#searchInput').dispatchEvent(new w.Event('input'));
-    eq($$('#tableBody tr').length, EXPECT_ROWS, '清空搜索恢复全部');
+    eq($$('#tableBody tr').length, TABLE_ROWS, '清空搜索恢复全部');
   }
 
   /* ─────────── D. 提醒预览与去重 ─────────── */
@@ -287,7 +300,7 @@ async function boot(opts) {
     eq(payload.contracts.length, EXPECT_ROWS + 1, '新合同已进入提交内容');
     ok(payload.contracts.some((c) => c.title === '新录合同'), '新合同标题正确');
     eq($('#contractBackdrop').hidden, true, '保存后关闭弹窗');
-    eq($$('#tableBody tr').length, EXPECT_ROWS + 1, '列表已更新');
+    eq($$('#tableBody tr').length, TABLE_ROWS + 1, '列表已更新');
   }
 
   /* ─────────── F. 弹窗误点保护 ─────────── */
@@ -334,6 +347,86 @@ async function boot(opts) {
     ok($('#btnGoSetup') !== null, '空状态引导按钮存在（此处应隐藏）');
     $('#contractBackdrop').click();
     await tick(20);
+  }
+
+  /* ─────────── F2. 完成续约 ─────────── */
+  console.log('\n■ 完成续约：勾选后到期日 +1 年');
+  {
+    const f = $('#contractForm');
+    const dateEl = f.querySelector('[name="endDate"]');
+    const box = f.querySelector('[name="doRenew"]');
+
+    // 新增合同没有「续约」可言
+    $('#btnNew').click();
+    await tick(30);
+    eq($('#renewRow').hidden, true, '新增合同时「完成续约」隐藏');
+    $('#contractBackdrop').click();
+    await tick(20);
+
+    // 编辑已过期合同 → 出现
+    $('#tableBody tr[data-id="c-001"]').click();
+    await tick(30);
+    eq($('#renewRow').hidden, false, '编辑合同时「完成续约」可见');
+    eq(box.checked, false, '打开时默认不勾选');
+    const oldEnd = dateEl.value;
+    ok(oldEnd, '到期日已回填');
+    const nextEnd = lib.addYears(oldEnd, 1);
+
+    // 勾选 → +1 年
+    box.checked = true;
+    box.dispatchEvent(new w.Event('change'));
+    await tick(20);
+    eq(dateEl.value, nextEnd, '勾选后到期日顺延一年');
+    ok($('#endDateHint').textContent.includes('正常'), '到期日提示已刷新为新的风险等级');
+
+    // 取消勾选 → 还原
+    box.checked = false;
+    box.dispatchEvent(new w.Event('change'));
+    await tick(20);
+    eq(dateEl.value, oldEnd, '取消勾选还原成原来的到期日');
+
+    // 勾选后又手动改过日期 → 取消勾选不该吃掉用户的修改
+    box.checked = true;
+    box.dispatchEvent(new w.Event('change'));
+    await tick(20);
+    const manual = addDays(today, 999);
+    dateEl.value = manual;
+    box.checked = false;
+    box.dispatchEvent(new w.Event('change'));
+    await tick(20);
+    eq(dateEl.value, manual, '手动改过日期时，取消勾选不覆盖');
+
+    // 没有到期日时勾选 → 拒绝并提示
+    dateEl.value = '';
+    box.checked = true;
+    box.dispatchEvent(new w.Event('change'));
+    await tick(20);
+    eq(box.checked, false, '没有到期日时勾选被拒绝');
+    ok($('#toast').textContent.includes('到期日期'), '提示要求先填到期日');
+
+    // 重新勾选并保存，验证写回数据仓库的确实是顺延后的日期
+    dateEl.value = oldEnd;
+    box.checked = true;
+    box.dispatchEvent(new w.Event('change'));
+    await tick(20);
+    eq(dateEl.value, nextEnd, '重新勾选得到顺延后的日期');
+    const before = w.__writes.length;
+    $('#btnSaveContract').click();
+    await tick(150);
+    eq(w.__writes.length, before + 1, '发生写入');
+    const payload = parseWritten(w.__writes[w.__writes.length - 1]);
+    const saved = payload.contracts.find((c) => c.id === 'c-001');
+    ok(saved, 'c-001 仍在提交内容里');
+    eq(saved.endDate, nextEnd, '保存到数据仓库的到期日是顺延后的');
+    eq(saved.startDate, fixture.contracts[0].startDate, '开始日期没有被动过');
+    eq(saved.payments.length, 1, '分期计划没有被动过');
+    eq($('#contractBackdrop').hidden, true, '保存后关闭弹窗');
+
+    // 续约后不再过期 → 应从「已过期」分组里消失
+    const rows = $$('#tableBody tr');
+    eq(rows.length, EXPECT_ROWS + 1, `列表回到 ${EXPECT_ROWS + 1} 行（不再有分组标题）`);
+    eq($('#tableBody tr.group-row'), null, '已无过期合同，分组标题消失');
+    eq(rows[rows.length - 1].querySelector('.ct-title').textContent, '已过期合同', '它顺延后天数最多，排在最后');
   }
 
   /* ─────────── G. 设置面板 ─────────── */
