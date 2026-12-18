@@ -420,6 +420,26 @@ window.CONTRACTS = `;
       </div>`;
   }
 
+  /** 合同的续约记录摘要 —— 没有记录就返回空串 */
+  function renewalNote(c) {
+    const rn = Array.isArray(c.renewals) ? c.renewals : [];
+    if (!rn.length) return '';
+    const last = rn[rn.length - 1];
+    const tip = rn.map((r) => `${r.date}：${r.from} → ${r.to}`).join('\n');
+    return `<div class="ct-note ct-renew" title="${esc(tip)}">🔁 已续约 ${rn.length} 次 · 上次 ${esc(last.date)}</div>`;
+  }
+
+  /** 编辑弹窗里的续约历史行；没有记录就整行隐藏 */
+  function fillRenewHistory(c) {
+    const el = $('#renewHistory');
+    const rn = (c && Array.isArray(c.renewals)) ? c.renewals : [];
+    if (!rn.length) { el.hidden = true; el.textContent = ''; el.title = ''; return; }
+    const last = rn[rn.length - 1];
+    el.hidden = false;
+    el.textContent = `🔁 已续约 ${rn.length} 次 · 上次 ${last.date}（${last.from} → ${last.to}）`;
+    el.title = rn.map((r) => `${r.date}：${r.from} → ${r.to}`).join('\n');
+  }
+
   function renderTable() {
     const list = filtered();
     const body = $('#tableBody');
@@ -479,6 +499,7 @@ window.CONTRACTS = `;
         <td data-label="到期日">
           <div class="date-cell">${esc(c.endDate || '—')}${c.endDate ? `<span class="wd">${L.weekdayCN(c.endDate)}</span>` : ''}</div>
           ${c.autoRenew ? '<div class="ct-note">自动续签</div>' : ''}
+          ${renewalNote(c)}
         </td>
         <td class="c-days" data-label="剩余">
           <div class="days-cell">
@@ -597,6 +618,7 @@ window.CONTRACTS = `;
     $('#btnDeleteContract').hidden = !c;
     state.renewFrom = null;    // f.reset() 已把勾选框清掉，这里同步清掉还原用的基准日
     $('#renewRow').hidden = !c; // 新增合同没有「续约」可言
+    fillRenewHistory(src);
     renderPayments();
     updateEndDateHint();
     openModal('contractBackdrop');
@@ -722,6 +744,13 @@ window.CONTRACTS = `;
     const notify = F.notify.value.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
     const prev = state.editingId ? state.data.contracts.find((c) => c.id === state.editingId) : null;
 
+    // 勾着「完成续约」保存 → 追加一条续约记录，记下顺延前后各是哪天
+    const renewals = (prev && Array.isArray(prev.renewals)) ? prev.renewals.slice() : [];
+    const renewBox = fld(f, 'doRenew');
+    if (renewBox && renewBox.checked && state.renewFrom && endDate !== state.renewFrom) {
+      renewals.push({ date: state.today, from: state.renewFrom, to: endDate });
+    }
+
     const rec = {
       id: state.editingId || nextId(),
       title,
@@ -736,6 +765,7 @@ window.CONTRACTS = `;
       notify,
       notes: F.notes.value.trim(),
       updatedAt: state.today,
+      renewals,
       payments: state.paymentsDraft.map((p, i) => ({
         id: p.id || ('p' + (i + 1)),
         label: p.label || ('第 ' + (i + 1) + ' 期'),

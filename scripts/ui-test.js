@@ -422,6 +422,71 @@ async function boot(opts) {
     eq(saved.payments.length, 1, '分期计划没有被动过');
     eq($('#contractBackdrop').hidden, true, '保存后关闭弹窗');
 
+    // ── 续约记录写进了数据仓库 ──
+    ok(Array.isArray(saved.renewals), 'renewals 是数组');
+    eq(saved.renewals.length, 1, '记录了 1 次续约');
+    eq(saved.renewals[0].from, oldEnd, '记录的顺延前日期正确');
+    eq(saved.renewals[0].to, nextEnd, '记录的顺延后日期正确');
+    eq(saved.renewals[0].date, today, '记录日期是今天');
+
+    // ── 列表里显示出来 ──
+    const notes1 = $$('#tableBody .ct-renew');
+    eq(notes1.length, 1, '列表里有 1 条续约记录');
+    ok(notes1[0].textContent.includes('已续约 1 次'), '显示「已续约 1 次」');
+    ok(notes1[0].textContent.includes(today), '显示上次续约日期');
+
+    // ── 重新打开：弹窗顶部显示历史 ──
+    $('#tableBody tr[data-id="c-001"]').click();
+    await tick(30);
+    eq($('#renewHistory').hidden, false, '编辑时显示续约历史行');
+    ok($('#renewHistory').textContent.includes('已续约 1 次'), '历史行显示次数');
+    ok($('#renewHistory').textContent.includes(today), '历史行显示上次日期');
+    ok($('#renewHistory').textContent.includes(oldEnd), '历史行显示顺延前日期');
+
+    // ── 勾上又取消 → 不该多记一条 ──
+    const f2 = $('#contractForm');
+    const box2 = f2.querySelector('[name="doRenew"]');
+    const date2 = f2.querySelector('[name="endDate"]');
+    const endBefore = date2.value;
+    box2.checked = true;
+    box2.dispatchEvent(new w.Event('change'));
+    await tick(20);
+    box2.checked = false;
+    box2.dispatchEvent(new w.Event('change'));
+    await tick(20);
+    eq(date2.value, endBefore, '勾选又取消后日期复原');
+    $('#btnSaveContract').click();
+    await tick(150);
+    const payload2 = parseWritten(w.__writes[w.__writes.length - 1]);
+    const afterCancel = payload2.contracts.find((c) => c.id === 'c-001');
+    eq(afterCancel.renewals.length, 1, '勾选又取消 → 记录仍是 1 条，没有多记');
+
+    // ── 再续一次 → 记录追加成 2 条 ──
+    $('#tableBody tr[data-id="c-001"]').click();
+    await tick(30);
+    const f3 = $('#contractForm');
+    const box3 = f3.querySelector('[name="doRenew"]');
+    const date3 = f3.querySelector('[name="endDate"]');
+    const end2 = date3.value;
+    box3.checked = true;
+    box3.dispatchEvent(new w.Event('change'));
+    await tick(20);
+    eq(date3.value, lib.addYears(end2, 1), '第二次续约再顺延一年');
+    $('#btnSaveContract').click();
+    await tick(150);
+    const payload3 = parseWritten(w.__writes[w.__writes.length - 1]);
+    const saved3 = payload3.contracts.find((c) => c.id === 'c-001');
+    eq(saved3.renewals.length, 2, '第二次续约后记录追加成 2 条（是追加不是覆盖）');
+    eq(saved3.renewals[0].from, oldEnd, '第一条记录没有被改动');
+    eq(saved3.renewals[1].from, end2, '第二条的顺延前日期正确');
+    const notes2 = $$('#tableBody .ct-renew');
+    eq(notes2.length, 1, '仍只有 1 份合同有续约记录');
+    ok(notes2[0].textContent.includes('已续约 2 次'), '列表更新为「已续约 2 次」');
+
+    // ── 其他合同不该有续约记录 ──
+    const others = $$('#tableBody .ct-renew');
+    eq(others.length, 1, '没有续约记录的合同不显示这一行');
+
     // 续约后不再过期 → 应从「已过期」分组里消失
     const rows = $$('#tableBody tr');
     eq(rows.length, EXPECT_ROWS + 1, `列表回到 ${EXPECT_ROWS + 1} 行（不再有分组标题）`);

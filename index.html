@@ -157,6 +157,9 @@
             <span class="hint" id="endDateHint"></span>
           </label>
 
+          <!-- 续约历史：编辑已续约过的合同时才出现 -->
+          <div class="renew-hist span2" id="renewHistory" hidden></div>
+
           <!-- 完成续约：勾选即把到期日期推后一年，再取消可还原 -->
           <label class="check span2" id="renewRow" hidden>
             <input type="checkbox" name="doRenew">

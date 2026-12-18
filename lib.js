@@ -201,6 +201,7 @@
       c = c || {};
       c.id = c.id || ('c-' + String(i + 1).padStart(3, '0'));
       if (!Array.isArray(c.payments)) c.payments = [];
+      if (!Array.isArray(c.renewals)) c.renewals = [];
       c.payments = c.payments.map(function (p, j) {
         p = p || {};
         p.id = p.id || ('p' + (j + 1));

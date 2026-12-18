@@ -262,6 +262,25 @@ section('数据解析');
   eq(d2.contracts[0].id, 'x', '纯 JSON 也能解析');
 }
 
+section('续约记录 renewals');
+{
+  const d = lib.normalizeData({
+    settings: {},
+    contracts: [
+      {
+        id: 'a', title: 'A', endDate: '2026-12-20', payments: [],
+        renewals: [{ date: '2026-12-18', from: '2025-12-20', to: '2026-12-20' }]
+      },
+      { id: 'b', title: 'B', endDate: '2026-12-20', payments: [] }
+    ]
+  });
+  eq(d.contracts[0].renewals.length, 1, '已有续约记录被保留');
+  eq(d.contracts[0].renewals[0].to, '2026-12-20', '记录内容原样保留');
+  eq(d.contracts[1].renewals, [], '没有记录时补成空数组');
+  const bad = lib.normalizeData({ contracts: [{ id: 'c', renewals: 'oops' }] });
+  eq(bad.contracts[0].renewals, [], 'renewals 不是数组时归一化成空数组');
+}
+
 /* ------------------------------------------------------------------ 汇总 */
 
 console.log('\n' + '─'.repeat(50));
